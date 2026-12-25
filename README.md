@@ -51,6 +51,7 @@ container 172.30.250.2
 ```text
 .
 ├── README.md
+├── LICENSE
 ├── config/
 │   └── firewall-allow.list              # 出站 IPv4/CIDR 白名单（默认空 = 默认拒绝）
 ├── docker/
@@ -62,6 +63,8 @@ container 172.30.250.2
 │       ├── cordis.patch.yml             # 插入 dsh-mcp-client 的 stdio 桥接
 │       └── README.md
 ├── scripts/
+│   ├── bootstrap.sh                     # 幂等初始部署（目录/脚本/systemd/镜像/容器/防火墙）
+│   ├── smoke-test.sh                    # 部署后冒烟检查
 │   ├── firewall-apply.sh                # 应用 DOCKER-USER + INPUT 规则
 │   └── run-hexstrike.sh                 # 重建/启动容器（支持 IMAGE 环境变量）
 └── systemd/
@@ -82,6 +85,15 @@ container 172.30.250.2
 ```bash
 cd /data/src/instabox-hexstrike
 ```
+
+完成第 2 步的磁盘迁移后，可以直接用一键脚本完成第 1、3、4、5 步（幂等）：
+
+```bash
+sudo bash scripts/bootstrap.sh
+sudo bash scripts/smoke-test.sh
+```
+
+随后跳到第 6 步接入 DSH。下面保留逐步命令，便于审阅与手工排错。
 
 ### 1. 准备持久目录与脚本
 
@@ -155,14 +167,17 @@ sudo systemctl enable --now hexstrike-egress-firewall.service
 sudo systemctl restart hexstrike-egress-firewall.service
 ```
 
-检查规则：
+检查规则并运行冒烟测试：
 
 ```bash
 sudo iptables -S DOCKER-USER
 sudo iptables -S HEXSTRIKE-EGRESS
 sudo iptables -S INPUT | head -5
 sudo iptables -S HEXSTRIKE-HOST-GUARD
+sudo bash scripts/smoke-test.sh
 ```
+
+`smoke-test.sh` 会检查容器运行、HexStrike health、systemd 单元、两层防火墙规则、容器到宿主网关阻断，以及空白名单时的外联默认拒绝。
 
 ### 6. 接入 DeepSeek Harness（DSH）MCP
 
@@ -253,6 +268,9 @@ bash /data/hexstrike/run-hexstrike.sh
 sudo iptables -L HEXSTRIKE-EGRESS -n -v
 sudo iptables -L HEXSTRIKE-HOST-GUARD -n -v
 sudo systemctl status hexstrike-egress-firewall.service
+
+# 冒烟测试
+sudo bash scripts/smoke-test.sh
 ```
 
 ## 已知限制
@@ -262,7 +280,7 @@ sudo systemctl status hexstrike-egress-firewall.service
 - 免费 Instabox 实例默认空闲 30 分钟自动暂停、单次运行上限 120 分钟；长任务请拆分或保持活动。
 - 容器无公网端口：HexStrike REST API 仅绑定容器内 `127.0.0.1:8888`，MCP 通过 SSH stdio 进入；需要调试 REST 时用 `docker exec` 或端口转发自行评估暴露面。
 - 防火墙按 IPv4/CIDR 管理，不支持域名级白名单；容器网络也未启用 IPv6。
-- 当前镜像安装 29/127 个 HexStrike 识别到的工具（核心工具 8/8 可用），其余工具按需通过派生镜像添加。
+- 基础镜像 `hexstrike-kali:v6` 安装 29/127 个 HexStrike 识别到的工具（核心工具 8/8 可用）；派生镜像 `v6-full`（增加 Metasploit、Ghidra）为 32/127，其余工具按需通过派生镜像添加。
 - DSH 0.2.1-rc.5 的 Instabox 侧边栏插件需要 `@forever-lwy/dsh-instabox@0.2.1`；升级 DSH 后再使用对应版本。
 
 ## 参考
