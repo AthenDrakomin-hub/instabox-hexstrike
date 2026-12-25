@@ -1,0 +1,23 @@
+- insert:
+    - id: mcp-hexstrike
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: hexstrike
+        transport: stdio
+        # Replace <USER> with your Windows username, or use the absolute path
+        # printed by: where.exe instabox
+        command: 'C:\Users\<USER>\AppData\Local\Programs\instabox\instabox.exe'
+        args:
+          - ssh
+          - work
+          - '--'
+          - sudo
+          - docker
+          - exec
+          - -i
+          - hexstrike
+          - hexstrike_mcp
+          - '--server'
+          - 'http://127.0.0.1:8888'
+        failOnStartupError: false
+        toolCallTimeoutMs: 600000

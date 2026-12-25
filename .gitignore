@@ -1,0 +1,15 @@
+# local secrets and runtime artifacts
+.env
+.env.*
+*.pem
+*.key
+*.log
+*.pid
+*.tmp
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

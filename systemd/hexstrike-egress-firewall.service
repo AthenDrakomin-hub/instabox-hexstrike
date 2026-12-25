@@ -1,0 +1,14 @@
+[Unit]
+Description=HexStrike container egress allowlist (DOCKER-USER)
+After=docker.service network-online.target
+Requires=docker.service
+PartOf=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/data/hexstrike/firewall-apply.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

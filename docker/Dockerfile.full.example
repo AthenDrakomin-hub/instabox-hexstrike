@@ -1,0 +1,15 @@
+# Example derived image: keeps hexstrike-kali:v6 untouched and adds heavy tools
+# in a new layer so rollback is just running the base image again.
+FROM hexstrike-kali:v6
+ENV DEBIAN_FRONTEND=noninteractive
+RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d && chmod +x /usr/sbin/policy-rc.d \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends \
+    metasploit-framework \
+    ghidra \
+ && apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+
+# Build:
+#   sudo docker build -f Dockerfile.full.example -t hexstrike-kali:v6-full .
+# Run:
+#   IMAGE=hexstrike-kali:v6-full bash /data/hexstrike/run-hexstrike.sh

@@ -1,0 +1,10 @@
+# One IPv4 address or CIDR per line. Only these destinations are reachable
+# from the hexstrike container (172.30.250.2); everything else is dropped in
+# the DOCKER-USER chain.
+#
+# Apply changes with:
+#   sudo systemctl restart hexstrike-egress-firewall.service
+#
+# Examples (uncomment or add your authorized target network):
+# 10.10.10.0/24
+# 203.0.113.10/32
