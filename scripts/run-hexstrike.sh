@@ -16,4 +16,6 @@ docker run -d --name hexstrike --restart unless-stopped \
   -v /data/hexstrike/work:/work \
   -v /data/hexstrike-tools:/opt/tools \
   "$IMAGE" hexstrike_server --port 8888 >/dev/null
+# Expose persistent /opt/tools/bin (chisel/ligolo/interactsh-client/fscan/...) on PATH
+docker exec hexstrike sh -c 'for f in /opt/tools/bin/*; do [ -x "$f" ] && ln -sf "$f" /usr/local/bin/"$(basename "$f")"; done' >/dev/null 2>&1 || true
 echo "hexstrike started on $NET ($IP), image=$IMAGE, tools=/opt/tools"
