@@ -22,11 +22,13 @@ mkdir -p "$DATA_DIR/work" "$TOOLS_DIR/bin" "$TOOLS_DIR/wordlists" "$TOOLS_DIR/se
 install -m 644 "$REPO_DIR/docker/Dockerfile" "$DATA_DIR/Dockerfile"
 install -m 755 "$REPO_DIR/scripts/run-hexstrike.sh" "$DATA_DIR/run-hexstrike.sh"
 install -m 755 "$REPO_DIR/scripts/firewall-apply.sh" "$DATA_DIR/firewall-apply.sh"
+install -m 755 "$REPO_DIR/scripts/allow-target.sh" "$DATA_DIR/allow-target.sh"
+install -m 755 "$REPO_DIR/scripts/install-remote-tools.sh" "$DATA_DIR/install-remote-tools.sh"
 if [ ! -e "$DATA_DIR/firewall-allow.list" ]; then
   install -m 644 "$REPO_DIR/config/firewall-allow.list" "$DATA_DIR/firewall-allow.list"
 fi
 install -m 644 "$REPO_DIR/systemd/hexstrike-egress-firewall.service" "$UNIT"
-chown root:root "$DATA_DIR/firewall-apply.sh"
+chown root:root "$DATA_DIR/firewall-apply.sh" "$DATA_DIR/allow-target.sh"
 systemctl daemon-reload
 
 DOCKER_ROOT=$(docker info --format '{{.DockerRootDir}}')

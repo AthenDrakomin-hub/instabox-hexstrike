@@ -13,6 +13,7 @@
 - **宿主 INPUT 隔离**：`INPUT -> HEXSTRIKE-HOST-GUARD`，阻断容器探测宿主机网关、eth0 及宿主本地服务。
 - **systemd 持久化**：`hexstrike-egress-firewall.service` 随 Docker 启动自动重放规则。
 - **DSH 桥接插件**：`dsh-plugin/hexstrike-mcp` 通过 `instabox ssh work -- docker exec -i hexstrike hexstrike_mcp` 走 stdio MCP，不暴露容器端口。
+- **dsh-purge 演练台适配**：`mcp__hexstrike__*`（150 工具）作为默认远程执行器；角色提示词、`instabox-remote-kali` 技能、白名单 helper 与远程 Linux 工具（fscan/gogo/suo5/frp/chisel）已就绪。
 - **不依赖 `docker commit`**：用 `FROM hexstrike-kali:v6` 派生子镜像，通过 `IMAGE=...` 秒级切换与回退。
 
 ## 架构
@@ -57,6 +58,10 @@ container 172.30.250.2
 ├── docker/
 │   ├── Dockerfile                       # hexstrike-kali:v6 基础镜像
 │   └── Dockerfile.full.example          # 派生 v6-full 的 Metasploit/Ghidra 示例
+├── dsh-adapt/
+│   ├── README.md                        # dsh-purge redteam 接入说明
+│   ├── apply_redteam_remote.mjs         # 追加角色提示词 + 安装 instabox-remote-kali 技能
+│   └── redteam-persona-remote.md        # redteam 预设 persona 补丁文本
 ├── dsh-plugin/
 │   └── hexstrike-mcp/
 │       ├── package.json                 # @local/hexstrike-mcp bundle
@@ -65,6 +70,8 @@ container 172.30.250.2
 ├── scripts/
 │   ├── bootstrap.sh                     # 幂等初始部署（目录/脚本/systemd/镜像/容器/防火墙）
 │   ├── smoke-test.sh                    # 部署后冒烟检查
+│   ├── allow-target.sh                  # add/remove/list 白名单并重载防火墙
+│   ├── install-remote-tools.sh          # 下载 fscan/gogo/suo5/frp/chisel 到持久卷
 │   ├── firewall-apply.sh                # 应用 DOCKER-USER + INPUT 规则
 │   └── run-hexstrike.sh                 # 重建/启动容器（支持 IMAGE 环境变量）
 └── systemd/
@@ -103,6 +110,8 @@ sudo mkdir -p /data/hexstrike /data/hexstrike/work \
 sudo install -m 644 docker/Dockerfile /data/hexstrike/Dockerfile
 sudo install -m 755 scripts/run-hexstrike.sh /data/hexstrike/run-hexstrike.sh
 sudo install -m 755 scripts/firewall-apply.sh /data/hexstrike/firewall-apply.sh
+sudo install -m 755 scripts/allow-target.sh /data/hexstrike/allow-target.sh
+sudo install -m 755 scripts/install-remote-tools.sh /data/hexstrike/install-remote-tools.sh
 sudo install -m 644 config/firewall-allow.list /data/hexstrike/firewall-allow.list
 sudo install -m 644 systemd/hexstrike-egress-firewall.service /etc/systemd/system/
 sudo systemctl daemon-reload
@@ -200,6 +209,26 @@ mcp__hexstrike__nmap_scan(target="127.0.0.1", scan_type="-sV", ports="8888")
 >
 > 如果还需要 DSH 侧边栏的 Instabox 云电脑面板，可另装 `@forever-lwy/dsh-instabox`；其 API Key 存 DSH 凭据 `INSTABOX_API_KEY`，不要写入仓库或配置文件。
 
+### 7. 红队模式接入（dsh-purge 演练台）
+
+不改 dsh-purge 源码，复用它的资产库、证据、计分与报告；执行层切换到 Instabox + HexStrike：
+
+1. 备份并修改 redteam 预设在 `$DSH_HOME/.agent-presets/redteam/agent.cordis.yml` 的 `persona.config.prefix`，加入 `dsh-adapt/redteam-persona-remote.md` 里的两段（环境固定为远程、preflight 仅作参考）。重启 DSH 或重载预设后对新红队会话生效。
+2. 追加现有靶标的角色提示词并安装技能 `instabox-remote-kali`（幂等，可重复执行）：
+
+```bash
+DSH_HOME="$DSH_HOME" node dsh-adapt/apply_redteam_remote.mjs
+```
+
+3. 在演练台开靶后，扫描前先放行该靶标授权的 IPv4/CIDR（也可在红队会话中由指挥官执行）：
+
+```bash
+instabox exec work -- sudo /data/hexstrike/allow-target.sh add 10.10.10.0/24
+instabox exec work -- sudo /data/hexstrike/allow-target.sh list
+```
+
+4. 子智能体默认优先调用 `mcp__hexstrike__*`，自定义命令走 `instabox exec work -- docker exec hexstrike ...`，远程工具在 `/opt/tools/bin/`；结果仍通过 `redteam_asset_*` / `redteam_vuln_*` / `redteam_evidence_*` / `redteam_score_*` 落库。详见 `dsh-adapt/README.md`。
+
 ## 出站白名单与宿主隔离
 
 - `firewall-allow.list` **只接受 IPv4 地址/CIDR**；写域名会被校验拒绝。iptables 只处理 IP，域名级控制需要额外 HTTP 代理。
@@ -207,7 +236,13 @@ mcp__hexstrike__nmap_scan(target="127.0.0.1", scan_type="-sV", ports="8888")
 - 空文件 = 默认拒绝所有容器转发外联；此时本地 `127.0.0.1:8888` 健康和 `docker exec` 仍然正常。
 - 容器访问宿主机网关（`172.30.250.1`）、宿主 eth0 或其他宿主本地服务时走 `INPUT`，由 `HEXSTRIKE-HOST-GUARD` 拦截。宿主发起的连接不受影响。
 - 容器 DNS 通过 Docker 内置解析器（`127.0.0.11`）工作，不依赖上述两条链。
-- 修改 `/data/hexstrike/firewall-allow.list` 后必须 `sudo systemctl restart hexstrike-egress-firewall.service` 才会生效；非法条目会让脚本报错退出并保留旧规则。
+- 修改 `/data/hexstrike/firewall-allow.list` 后必须 `sudo systemctl restart hexstrike-egress-firewall.service` 才会生效；非法条目会让脚本报错退出并保留旧规则。推荐使用 helper（会校验、去重并自动重载）：
+
+```bash
+sudo /data/hexstrike/allow-target.sh add 10.10.10.0/24
+sudo /data/hexstrike/allow-target.sh list
+sudo /data/hexstrike/allow-target.sh remove 10.10.10.0/24
+```
 
 自测方法（不修改最终配置）：
 
@@ -250,6 +285,18 @@ IMAGE=hexstrike-kali:v6 bash /data/hexstrike/run-hexstrike.sh
 - 放到宿主机 `/data/hexstrike-tools/seclists/`、`/data/hexstrike-tools/wordlists/`、`/data/hexstrike-tools/bin/`。
 - 容器内对应路径为 `/opt/tools/...`；调用 HexStrike 工具时把 `wordlist` 参数指向 `/opt/tools/seclists/...`。
 - 静态二进制文件直接放入 `/data/hexstrike-tools/bin/` 即可在容器内 `/opt/tools/bin/<name>` 调用，无需重建镜像。
+- 红队技能常用的远程工具可一键安装（fscan 2.2.4、gogo 2.15.0、suo5 2.2.0、frp 0.72.1、chisel 1.13.1，Linux x86_64）：
+
+```bash
+sudo /data/hexstrike/install-remote-tools.sh
+```
+
+- SecLists 可用稀疏克隆节省空间：
+
+```bash
+git clone --depth 1 --filter=blob:none --sparse https://github.com/danielmiessler/SecLists.git /data/hexstrike-tools/seclists
+git -C /data/hexstrike-tools/seclists sparse-checkout set Discovery/Web-Content Discovery/DNS Passwords Usernames Fuzzing
+```
 
 ## 运维命令
 
@@ -282,6 +329,8 @@ sudo bash scripts/smoke-test.sh
 - 防火墙按 IPv4/CIDR 管理，不支持域名级白名单；容器网络也未启用 IPv6。
 - 基础镜像 `hexstrike-kali:v6` 安装 29/127 个 HexStrike 识别到的工具（核心工具 8/8 可用）；派生镜像 `v6-full`（增加 Metasploit、Ghidra）为 32/127，其余工具按需通过派生镜像添加。
 - DSH 0.2.1-rc.5 的 Instabox 侧边栏插件需要 `@forever-lwy/dsh-instabox@0.2.1`；升级 DSH 后再使用对应版本。
+- dsh-purge 的 `redteam_preflight` 检查宿主机环境；远程模式下仅作参考，角色提示词已改写为优先使用 HexStrike/远程工具。FOFA_KEY、VPS 仍需真实配置才能使用对应能力；冰蝎/哥斯拉等 GUI 工具需在 Instabox 桌面或宿主机转发后使用。
+- redteam 预设 persona 的远程补丁位于 `$DSH_HOME/.agent-presets/redteam/agent.cordis.yml`（dsh-purge 会保留用户修改，但大版本重装后建议重新核对）；当前环境备份在 `$DSH_HOME/redteam/backups/`。
 
 ## 参考
 
@@ -289,3 +338,4 @@ sudo bash scripts/smoke-test.sh
 - [Kali `hexstrike-ai` 包](https://www.kali.org/tools/hexstrike-ai/)
 - [Instabox](https://instabox.sh/) 与 `instabox` CLI
 - [dsh-instabox 插件](https://github.com/forever-lwy/dsh-instabox)
+- [dsh-purge 演练台](https://github.com/chouorange6/unrestricted)
