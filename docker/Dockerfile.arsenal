@@ -1,0 +1,38 @@
+# Arsenal derived image: extend hexstrike-kali:v6-full with the missing
+# tool categories (exploitation / password / forensics / pivot / OOB).
+# Build (inside Instabox sandbox):
+#   sudo docker build -f Dockerfile.arsenal -t hexstrike-kali:v6-arsenal .
+# Run:
+#   IMAGE=hexstrike-kali:v6-arsenal bash /data/hexstrike/run-hexstrike.sh
+FROM hexstrike-kali:v6-full
+ENV DEBIAN_FRONTEND=noninteractive
+ARG CHISEL_VER=v1.13.1
+ARG LIGOLO_VER=v0.9.3
+ARG INTERACTSH_VER=v1.4.1
+
+RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d && chmod +x /usr/sbin/policy-rc.d \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends \
+    exploitdb seclists \
+    medusa cewl crunch \
+    binwalk foremost sleuthkit libimage-exiftool-perl steghide \
+    radare2 gdb tcpdump tshark \
+    proxychains4 socat dnsutils \
+    python3-impacket evil-winrm \
+ && apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+
+# Static pivot / OOB binaries (no apt dependency)
+RUN set -eux; \
+    curl -fsSL -o /tmp/chisel.gz "https://github.com/jpillora/chisel/releases/download/${CHISEL_VER}/chisel_${CHISEL_VER#v}_linux_amd64.gz"; \
+    gunzip -f /tmp/chisel.gz; install -m 755 /tmp/chisel /usr/local/bin/chisel; \
+    curl -fsSL -o /tmp/ligolo.tgz "https://github.com/nicocha30/ligolo-ng/releases/download/${LIGOLO_VER}/ligolo-ng_agent_${LIGOLO_VER#v}_linux_amd64.tar.gz"; \
+    mkdir -p /tmp/ligolo && tar xzf /tmp/ligolo.tgz -C /tmp/ligolo; install -m 755 /tmp/ligolo/agent /usr/local/bin/ligolo-agent; \
+    curl -fsSL -o /tmp/ligolo-proxy.tgz "https://github.com/nicocha30/ligolo-ng/releases/download/${LIGOLO_VER}/ligolo-ng_proxy_${LIGOLO_VER#v}_linux_amd64.tar.gz"; \
+    mkdir -p /tmp/ligolo-p && tar xzf /tmp/ligolo-proxy.tgz -C /tmp/ligolo-p; install -m 755 /tmp/ligolo-p/proxy /usr/local/bin/ligolo-proxy; \
+    curl -fsSL -o /tmp/ic.zip "https://github.com/projectdiscovery/interactsh/releases/download/${INTERACTSH_VER}/interactsh-client_${INTERACTSH_VER#v}_linux_amd64.zip"; \
+    unzip -q /tmp/ic.zip -d /tmp/ic && install -m 755 /tmp/ic/interactsh-client /usr/local/bin/interactsh-client; \
+    rm -rf /tmp/chisel* /tmp/ligolo* /tmp/ic*
+
+# Optional wordlists symlink expected by many wrappers
+RUN ln -sfn /usr/share/wordlists /opt/wordlists 2>/dev/null || true
+WORKDIR /opt/hexstrike
