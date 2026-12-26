@@ -8,3 +8,6 @@
 # Examples (uncomment or add your authorized target network):
 # 10.10.10.0/24
 # 203.0.113.10/32
+
+# Arsenal 节点（C2 / 隧道 / 横向）
+45.32.52.156/32

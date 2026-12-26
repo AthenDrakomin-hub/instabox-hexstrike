@@ -320,6 +320,14 @@ sudo systemctl status hexstrike-egress-firewall.service
 sudo bash scripts/smoke-test.sh
 ```
 
+## 红队基础设施节点（Arsenal）
+
+已把 `45.32.52.156`（qingyun）改造成独立基础设施节点，补齐 C2 / 隧道 / 横向短板：
+
+- frps（7000）+ chisel（8443）+ Sliver C2 mTLS/HTTPS（8888/443）+ Ligolo-ng proxy（11601）
+- 沙箱出站白名单已加入 `45.32.52.156/32`，容器内实测全部端口可达
+- 部署明细、凭证位置与客户端示例见 [`infra/qingyun-arsenal.md`](infra/qingyun-arsenal.md)
+
 ## 已知限制
 
 - 沙箱没有 `/dev/kvm`，HexStrike 以容器方式运行；不要在沙箱内再套完整 Kali 虚拟机。
